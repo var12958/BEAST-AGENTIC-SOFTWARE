@@ -1,0 +1,15 @@
+Everything Claude Code (ECC) — vendored snapshot
+=================================================
+
+Source:    https://github.com/var12958/everything-claude-code
+Commit:    fce4513d58dc723177045dd7c3a3568d5c016407
+Branch:    main
+License:   MIT
+Copyright: Copyright (c) 2026 Affaan Mustafa
+
+This directory is a read-only knowledge snapshot used by the Agentic
+Software Factory. It is not modified in place. The full MIT license text
+is preserved in LICENSE.
+
+Skills from third-party sources are excluded; only root-MIT skills
+selected in factory/ecc/vendor.py are present.

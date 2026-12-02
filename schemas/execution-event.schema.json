@@ -1,0 +1,106 @@
+{
+  "$defs": {
+    "EventType": {
+      "enum": [
+        "workflow.created",
+        "workflow.started",
+        "workflow.completed",
+        "workflow.failed",
+        "workflow.cancelled",
+        "task.created",
+        "task.state_changed",
+        "task.started",
+        "task.completed",
+        "task.failed",
+        "task.retried",
+        "validation.completed",
+        "merge.completed",
+        "approval.requested",
+        "approval.decided",
+        "handoff.created",
+        "recovery.performed",
+        "log",
+        "requirements.created",
+        "requirements.approved",
+        "architecture.created",
+        "architecture.approved",
+        "task_dag.created",
+        "test_run.completed",
+        "review.completed",
+        "security_review.completed",
+        "documentation.completed"
+      ],
+      "title": "EventType",
+      "type": "string"
+    },
+    "JsonValue": {}
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "event_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "event_type": {
+      "$ref": "#/$defs/EventType"
+    },
+    "payload": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Payload",
+      "type": "object"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "sequence": {
+      "minimum": 0,
+      "title": "Sequence",
+      "type": "integer"
+    },
+    "task_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Task Id"
+    },
+    "timestamp": {
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "workflow_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$",
+      "title": "Workflow Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event_id",
+    "workflow_id",
+    "sequence",
+    "event_type",
+    "timestamp"
+  ],
+  "title": "ExecutionEvent",
+  "type": "object"
+}

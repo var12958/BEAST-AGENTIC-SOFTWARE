@@ -1,0 +1,57 @@
+# Per-role model policy.
+#
+# Local-first is the default. Cloud models must be named explicitly and require
+# allow_cloud = true. The factory must never silently switch a local model to a
+# cloud model.
+
+[models]
+default_policy = "local_first"
+
+[roles.default]
+provider = "ollama"
+model = "qwen3:8b"
+fallbacks = []
+allow_cloud = false
+timeout_seconds = 900
+
+[roles.planner]
+provider = "ollama"
+model = "qwen3:8b"
+fallbacks = ["qwen3:1.7b"]
+allow_cloud = false
+timeout_seconds = 900
+
+[roles.architect]
+provider = "ollama"
+model = "qwen3:8b"
+fallbacks = ["qwen3:1.7b"]
+allow_cloud = false
+timeout_seconds = 900
+
+[roles.coder]
+provider = "ollama"
+model = "qwen3:8b"
+fallbacks = ["qwen3:1.7b"]
+allow_cloud = false
+timeout_seconds = 1800
+
+[roles.reviewer]
+provider = "ollama"
+model = "qwen3:8b"
+fallbacks = ["qwen3:1.7b"]
+allow_cloud = false
+timeout_seconds = 900
+
+[roles.security_reviewer]
+provider = "ollama"
+model = "qwen3:8b"
+fallbacks = []
+allow_cloud = false
+timeout_seconds = 900
+
+[roles.documentation]
+provider = "ollama"
+model = "qwen3:8b"
+fallbacks = ["qwen3:1.7b"]
+allow_cloud = false
+timeout_seconds = 600

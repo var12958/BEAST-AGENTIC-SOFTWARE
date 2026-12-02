@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "workflow_id": "calculator-integration-test",
+  "name": "Calculator Integration Test",
+  "description": "Test Factory orchestration, ECC agent resolution, local Ollama model routing, BEAST file application, and dependency handoffs.",
+  "max_parallel": 1,
+  "fail_fast": true,
+  "tasks": [
+    {
+      "task_id": "implement-calculator",
+      "title": "Implement Python calculator",
+      "role": "tdd-guide",
+      "model_role": "coder",
+      "description": "Create calculator.py in the workspace. Implement a Calculator with add, subtract, multiply, and divide methods. Handle division by zero clearly. Use clean Python code and type hints. Do not create any other files.",
+      "capabilities": ["filesystem.read", "filesystem.write"],
+      "skills": ["python-patterns", "tdd-workflow"],
+      "require_validation": false,
+      "isolation": "shared"
+    },
+    {
+      "task_id": "create-calculator-tests",
+      "title": "Create calculator unit tests",
+      "role": "tdd-guide",
+      "model_role": "coder",
+      "description": "Create test_calculator.py in the workspace using pytest. Write tests for addition, subtraction, multiplication, division, and division by zero. Read calculator.py and use the actual implementation. Do not modify calculator.py or create any other files.",
+      "depends_on": ["implement-calculator"],
+      "capabilities": ["filesystem.read", "filesystem.write"],
+      "skills": ["python-testing", "tdd-workflow"],
+      "require_validation": false,
+      "isolation": "shared"
+    }
+  ]
+}

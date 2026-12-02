@@ -1,0 +1,116 @@
+{
+  "$defs": {
+    "Capability": {
+      "enum": [
+        "filesystem.read",
+        "filesystem.write",
+        "shell.execute",
+        "tests.execute",
+        "git.read",
+        "git.branch",
+        "git.commit",
+        "git.merge",
+        "network.access",
+        "dependencies.install"
+      ],
+      "title": "Capability",
+      "type": "string"
+    },
+    "JsonValue": {}
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "capabilities": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Capability"
+      },
+      "title": "Capabilities",
+      "type": "array"
+    },
+    "declared_tools": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Declared Tools",
+      "type": "array"
+    },
+    "description": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Description",
+      "type": "string"
+    },
+    "instructions": {
+      "maxLength": 100000,
+      "minLength": 1,
+      "title": "Instructions",
+      "type": "string"
+    },
+    "metadata": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Metadata",
+      "type": "object"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "maxLength": 255,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model"
+    },
+    "name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$",
+      "title": "Name",
+      "type": "string"
+    },
+    "role": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$",
+      "title": "Role",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_component_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Component Id"
+    }
+  },
+  "required": [
+    "name",
+    "description",
+    "role",
+    "instructions"
+  ],
+  "title": "AgentDefinition",
+  "type": "object"
+}
