@@ -86,10 +86,9 @@ class BeastAdapter:
     contracts: BeastContracts
 
     @classmethod
-    def inspect(cls, source: Path | str) -> "BeastAdapter":
-        selected = Path(source).resolve()
-        contracts = verify_contracts(selected)
-        return cls(source=selected, contracts=contracts)
+    def inspect(cls) -> "BeastAdapter":
+        contracts = verify_contracts()
+        return cls(source=contracts.source, contracts=contracts)
 
     def assert_ready(self) -> None:
         self.contracts.assert_ok()
@@ -101,7 +100,7 @@ class BeastAdapter:
         configured BEAST checkout or the user's project.
         """
         self.contracts.assert_ok()
-        modules = load_beast_modules(self.source)
+        modules = load_beast_modules()
         workspace_type = modules["beast.workspace.manager"].Workspace
         context_type = modules["beast.tools.base"].ToolContext
         registry_type = modules["beast.tools.registry"].ToolRegistry

@@ -17,7 +17,6 @@ def test_loads_valid_configuration(factory_project: Path) -> None:
     assert config.name == "Test Factory"
     assert config.max_workers == 1
     assert config.ecc_snapshot_dir == (factory_project / "vendor" / "everything-claude-code").resolve()
-    assert config.beast_source == (factory_project / "BEAST").resolve()
     assert config.model_policy.for_role("coder").timeout_seconds == 1800
     assert config.model_policy.for_role("unknown-role").model == "qwen3:8b"
 
@@ -79,12 +78,13 @@ def test_missing_ecc_snapshot_is_rejected(factory_project: Path) -> None:
         load_config(factory_project)
 
 
-def test_missing_beast_source_is_rejected(factory_project: Path) -> None:
-    import shutil
+def test_configuration_does_not_require_a_sibling_beast_checkout(
+    factory_project: Path,
+) -> None:
+    config = load_config(factory_project)
 
-    shutil.rmtree(factory_project / "BEAST")
-    with pytest.raises(ConfigurationError, match="BEAST source"):
-        load_config(factory_project)
+    assert not (factory_project / "BEAST").exists()
+    assert "beast_source" not in config.to_dict()
 
 
 def test_cloud_model_without_opt_in_is_rejected(factory_project: Path) -> None:

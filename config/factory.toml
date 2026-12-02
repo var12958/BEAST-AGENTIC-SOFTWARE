@@ -5,7 +5,6 @@ max_workers = 1
 
 [paths]
 ecc_snapshot = "vendor/everything-claude-code"
-beast_source = "../BEAST"
 state = "state"
 workspaces = "workspaces"
 models = "config/models.toml"

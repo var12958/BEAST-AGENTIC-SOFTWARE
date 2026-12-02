@@ -22,20 +22,21 @@ from factory.integrations.beast.contracts import (
     load_beast_modules,
     verify_contracts,
 )
-from tests.conftest import REAL_BEAST
 
 
-def test_real_beast_satisfies_contracts() -> None:
-    contracts = verify_contracts(REAL_BEAST)
+def test_integrated_beast_satisfies_contracts() -> None:
+    contracts = verify_contracts()
 
     assert contracts.ok is True
     assert contracts.version == "0.1.0"
-    assert contracts.commit is not None
+    assert contracts.source.name == "beast"
+    assert contracts.source.parent == Path(__file__).resolve().parents[1]
+    assert contracts.commit is None
     assert contracts.failures == ()
 
 
 def test_adapter_health_lists_standard_tools() -> None:
-    adapter = BeastAdapter.inspect(REAL_BEAST)
+    adapter = BeastAdapter.inspect()
     health = adapter.health()
 
     assert health.ok is True
@@ -60,18 +61,12 @@ def test_noop_command_runner_fails_closed() -> None:
         asyncio.run(NoopCommandRunner().run("echo hi", timeout=1.0))
 
 
-def test_missing_beast_source_is_reported(tmp_path: Path) -> None:
-    with pytest.raises(BeastIntegrationError, match="does not contain the beast package"):
-        verify_contracts(tmp_path)
+def test_integrated_modules_are_loaded_without_a_source_path() -> None:
+    modules = load_beast_modules()
 
-
-def test_import_from_wrong_source_is_a_contract_violation(tmp_path: Path) -> None:
-    verify_contracts(REAL_BEAST)  # ensure the real package is already imported
-    (tmp_path / "beast").mkdir()
-    (tmp_path / "beast" / "__init__.py").write_text("__version__ = '0.0.0'\n", encoding="utf-8")
-
-    with pytest.raises(ContractViolationError, match="does not come from"):
-        load_beast_modules(tmp_path)
+    assert Path(modules["beast"].__file__).resolve().is_relative_to(
+        Path(__file__).resolve().parents[1] / "beast"
+    )
 
 
 def test_failed_contracts_raise_with_details() -> None:

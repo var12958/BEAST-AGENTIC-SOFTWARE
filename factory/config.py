@@ -21,7 +21,7 @@ _VALID_LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
 _ROOT_SECTIONS = frozenset({"factory", "paths"})
 _FACTORY_KEYS = frozenset({"name", "log_level", "max_workers"})
 _PATH_KEYS = frozenset(
-    {"ecc_snapshot", "beast_source", "state", "workspaces", "models"}
+    {"ecc_snapshot", "state", "workspaces", "models"}
 )
 _MODEL_ROOT_SECTIONS = frozenset({"models", "roles"})
 _MODEL_KEYS = frozenset({"default_policy"})
@@ -88,7 +88,6 @@ class FactoryConfig:
     log_level: str
     max_workers: int
     ecc_snapshot_dir: Path
-    beast_source: Path
     state_dir: Path
     workspaces_dir: Path
     model_policy: ModelPolicy = field(repr=False)
@@ -101,7 +100,6 @@ class FactoryConfig:
             "log_level": self.log_level,
             "max_workers": self.max_workers,
             "ecc_snapshot_dir": str(self.ecc_snapshot_dir),
-            "beast_source": str(self.beast_source),
             "state_dir": str(self.state_dir),
             "workspaces_dir": str(self.workspaces_dir),
             "model_policy": self.model_policy.to_dict(),
@@ -162,11 +160,6 @@ def load_config(
         root,
         "paths.ecc_snapshot",
     )
-    beast_source = _path(
-        env.get("FACTORY_BEAST_SOURCE", path_section.get("beast_source", "../BEAST")),
-        root,
-        "paths.beast_source",
-    )
     state_dir = _path(
         env.get("FACTORY_STATE_DIR", path_section.get("state", "state")),
         root,
@@ -193,12 +186,6 @@ def load_config(
             "The ECC snapshot directory does not exist.",
             context={"path": str(ecc_snapshot)},
         )
-    if not beast_source.is_dir():
-        raise ConfigurationError(
-            "The BEAST source directory does not exist.",
-            context={"path": str(beast_source)},
-        )
-
     return FactoryConfig(
         project_root=root,
         config_path=selected_config,
@@ -206,7 +193,6 @@ def load_config(
         log_level=log_level,
         max_workers=max_workers,
         ecc_snapshot_dir=ecc_snapshot,
-        beast_source=beast_source,
         state_dir=state_dir,
         workspaces_dir=workspaces_dir,
         model_policy=model_policy,

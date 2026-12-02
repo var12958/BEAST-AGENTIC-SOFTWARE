@@ -50,13 +50,12 @@ class WorkspaceApplier(Protocol):
 class BeastToolApplier:
     """Apply file actions through BEAST's verified tool registry."""
 
-    def __init__(self, beast_source: Path | str) -> None:
-        self.beast_source = Path(beast_source).resolve()
+    def __init__(self) -> None:
         self._modules: dict[str, Any] | None = None
 
     def _load(self) -> dict[str, Any]:
         if self._modules is None:
-            self._modules = load_beast_modules(self.beast_source)
+            self._modules = load_beast_modules()
         return self._modules
 
     async def apply(
@@ -133,7 +132,6 @@ class BeastExecutor:
         runtime: AgentRuntime,
         workspace_root: Path | str,
         *,
-        beast_source: Path | str | None = None,
         applier: WorkspaceApplier | None = None,
         workspace_manager: WorkspaceManager | None = None,
         handoff_provider: Callable[[TaskEnvelope], Sequence[HandoffEnvelope]]
@@ -141,13 +139,7 @@ class BeastExecutor:
     ) -> None:
         self.runtime = runtime
         self.workspace_root = Path(workspace_root).expanduser().resolve()
-        if applier is None:
-            if beast_source is None:
-                raise ValueError(
-                    "BeastExecutor needs a beast_source or an explicit applier."
-                )
-            applier = BeastToolApplier(beast_source)
-        self.applier = applier
+        self.applier = applier or BeastToolApplier()
         self.workspace_manager = workspace_manager
         self.handoff_provider = handoff_provider
 

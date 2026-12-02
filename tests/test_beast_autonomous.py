@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import sys
 from datetime import datetime, timezone
-from pathlib import Path
 from types import SimpleNamespace
 
 from factory.domain.orchestrator import Orchestrator
@@ -173,7 +172,7 @@ def test_persisted_gate_rejects_agent_attributed_approval(tmp_path) -> None:
 def test_validation_runner_only_executes_an_exactly_approved_allowlisted_command(
     tmp_path,
 ) -> None:
-    modules = load_beast_modules(Path(__file__).resolve().parents[2] / "BEAST")
+    modules = load_beast_modules()
 
     class Approver:
         def __init__(self, approved: bool) -> None:
@@ -220,8 +219,7 @@ def test_validation_runner_only_executes_an_exactly_approved_allowlisted_command
 
 
 def test_beast_contract_loader_includes_runtime_event_module() -> None:
-    source = Path(__file__).resolve().parents[2] / "BEAST"
-    modules = load_beast_modules(source)
+    modules = load_beast_modules()
     events = modules["beast.core.events"]
 
     assert all(
@@ -298,8 +296,7 @@ def test_beast_run_and_internal_task_timeouts_are_bounded_separately() -> None:
 def test_activity_persists_plan_and_redacted_tool_failure(tmp_path) -> None:
     store, _ = _store(tmp_path)
     task = store.get_task("task.code").task
-    beast = Path(__file__).resolve().parents[2] / "BEAST"
-    modules = load_beast_modules(beast)
+    modules = load_beast_modules()
     events = modules["beast.core.events"]
     planner = modules["beast.core.planner"]
     task_manager = modules["beast.core.task_manager"]

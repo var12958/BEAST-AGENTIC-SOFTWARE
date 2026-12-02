@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import ast
+import json
 import logging
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Mapping, Sequence
 
+from factory.config import ModelPolicy
 from factory.ecc.agents import AgentCatalog
 from factory.errors import (
     ComponentNotFoundError,
@@ -27,16 +29,19 @@ from factory.schemas.enums import (
     ResultStatus,
     ValidationStatus,
 )
+from factory.schemas.handoff import HandoffEnvelope
 from factory.schemas.result import ErrorInfo, ResultEnvelope, ValidationOutcome
 from factory.schemas.task import TaskEnvelope
 from factory.schemas.workflow import WorkflowDefinition
 from factory.security.policy import SecretRedactor
 from factory.sdlc.validation import ValidationRunner
 from factory.storage.store import FactoryStore
+from factory.workspace.manager import WorkspaceLease, WorkspaceManager
 
 logger = logging.getLogger(__name__)
 
 ApprovalGate = Callable[[TaskEnvelope, Any], Awaitable[bool]]
+HandoffProvider = Callable[[TaskEnvelope], Sequence[HandoffEnvelope]]
 _BEAST_TASK_TIMEOUT_SECONDS = 600.0
 
 
@@ -186,32 +191,41 @@ class BeastAutonomousExecutor:
         self,
         store: FactoryStore,
         *,
-        beast_source: Path | str,
         workspace_root: Path | str,
-        model_candidates: Sequence[str],
+        model_candidates: Sequence[str] = (),
         approval_gate: ApprovalGate,
+        model_policy: ModelPolicy | None = None,
+        allow_cloud: bool = False,
         catalog: AgentCatalog | None = None,
         validation_commands: Mapping[str, tuple[str, ...]] | None = None,
-        base_url: str = "http://127.0.0.1:11434",
+        base_url: str | None = None,
+        workspace_manager: WorkspaceManager | None = None,
+        handoff_provider: HandoffProvider | None = None,
     ) -> None:
         self.store = store
-        self.beast_source = Path(beast_source).expanduser().resolve()
         self.workspace_root = Path(workspace_root).expanduser().resolve()
         self.model_candidates = tuple(model_candidates)
+        self.model_policy = model_policy
+        self.allow_cloud = allow_cloud
         self.approval_gate = approval_gate
         self.catalog = catalog
         self.validation_commands = dict(validation_commands or {})
         self.base_url = base_url
-        if not self.model_candidates:
-            raise ValueError("At least one local model candidate is required.")
-        if any(model.strip().lower().endswith(":cloud") for model in self.model_candidates):
-            raise ValueError("Cloud models are not supported by the BEAST executor.")
+        self.workspace_manager = workspace_manager
+        self.handoff_provider = handoff_provider
+        if not self.model_candidates and self.model_policy is None:
+            raise ValueError("A model policy or at least one model candidate is required.")
+        if not allow_cloud and any(
+            model.strip().lower().endswith(":cloud")
+            for model in self.model_candidates
+        ):
+            raise ValueError("Cloud model candidates require explicit opt-in.")
         if not self.workspace_root.is_dir():
             raise WorkspaceError(
                 "The BEAST workspace does not exist.",
                 context={"workspace": str(self.workspace_root)},
             )
-        verify_contracts(self.beast_source).assert_ok()
+        verify_contracts().assert_ok()
         self._modules: dict[str, Any] | None = None
 
     async def execute(
@@ -221,6 +235,20 @@ class BeastAutonomousExecutor:
         client = None
         owned_client = False
         try:
+            handoffs = (
+                tuple(self.handoff_provider(task))
+                if self.handoff_provider is not None
+                else ()
+            )
+        except Exception as exc:
+            return _failure(
+                task,
+                started,
+                code="handoff_error",
+                message="Dependency handoffs could not be read.",
+                details={"error_type": type(exc).__name__},
+            )
+        try:
             modules = self._load()
             client_type = modules["beast.ollama.client"].OllamaClient
             client = client_type(
@@ -228,9 +256,19 @@ class BeastAutonomousExecutor:
                 timeout=max(30.0, task.timeout_seconds),
             )
             owned_client = True
-            model, supports_tools = await self._select_model(client)
+            lease = self._lease(task, workflow)
+            model, supports_tools = await self._select_model(client, task)
             result = await self._run(
-                task, workflow, modules, client, model, supports_tools, started
+                task,
+                workflow,
+                modules,
+                client,
+                model,
+                supports_tools,
+                started,
+                lease.path,
+                lease.isolated,
+                handoffs,
             )
             return result
         except asyncio.CancelledError:
@@ -268,6 +306,9 @@ class BeastAutonomousExecutor:
         model: str,
         supports_tools: bool | None,
         started: datetime,
+        workspace_path: Path,
+        workspace_isolated: bool,
+        handoffs: Sequence[HandoffEnvelope],
     ) -> ResultEnvelope:
         workspace_type = modules["beast.workspace.manager"].Workspace
         permission = modules["beast.tools.base"].Permission
@@ -275,7 +316,7 @@ class BeastAutonomousExecutor:
         registry_type = modules["beast.tools.registry"].ToolRegistry
         tool_types = modules["beast.tools.registry"].BUILTIN_TOOLS
         task_approver = _TaskApprover(task, self.approval_gate)
-        workspace = workspace_type(self.workspace_root)
+        workspace = workspace_type(workspace_path)
         limits = _beast_autonomy_limits(
             modules["beast.core.autonomy"].AutonomyLimits,
             timeout_seconds=task.timeout_seconds,
@@ -292,7 +333,7 @@ class BeastAutonomousExecutor:
 
         with tempfile.TemporaryDirectory(prefix="asf-beast-run-") as backup_dir:
             tracker = modules["beast.core.changes"].ChangeTracker(
-                self.workspace_root, backup_dir=Path(backup_dir)
+                workspace_path, backup_dir=Path(backup_dir)
             )
             tool_context = context_type(
                 workspace=workspace,
@@ -329,7 +370,7 @@ class BeastAutonomousExecutor:
                 ),
             )
             command_runner = _ApprovedValidationRunner(
-                workspace=self.workspace_root,
+                workspace=workspace_path,
                 approver=task_approver,
                 approval_request_type=modules["beast.tools.base"].ApprovalRequest,
                 permission_execute=permission.EXECUTE,
@@ -356,16 +397,20 @@ class BeastAutonomousExecutor:
             text: list[str] = []
             event_count = 0
             validation_outcomes: list[ValidationOutcome] = []
-            project_context = _project_test_contract(self.workspace_root)
+            project_context = _project_test_contract(workspace_path)
             request = task.description
             if project_context:
                 request = f"{request}\n\n{project_context}"
+            handoff_context = _handoff_context(handoffs)
+            if handoff_context:
+                request = f"{request}\n\n{handoff_context}"
             async for event in runner.run(
                 request,
                 context=(
                     f"Factory workflow: {workflow.name} ({workflow.workflow_id})\n"
                     f"Factory task: {task.title} ({task.task_id})\n"
                     f"{role_context}\n"
+                    f"{handoff_context}\n"
                     f"{project_context}"
                 ),
             ):
@@ -412,7 +457,11 @@ class BeastAutonomousExecutor:
                 "backend": "BEAST AutonomousRunner",
                 "dry_run": False,
                 "model": model,
-                "provider": "ollama-local",
+                "provider": (
+                    "ollama-cloud"
+                    if model.strip().lower().endswith(":cloud")
+                    else "ollama-local"
+                ),
                 "ecc_agent": agent_name,
                 "ecc_skills": list(skills),
                 "beast_verdict": final_summary.verdict,
@@ -424,7 +473,8 @@ class BeastAutonomousExecutor:
                 "validation_runs": final_summary.validation_runs,
                 "agent_events": event_count,
                 "agent_output": SecretRedactor().redact("".join(text))[:12_000],
-                "workspace": str(self.workspace_root),
+                "workspace": str(workspace_path),
+                "workspace_isolated": workspace_isolated,
                 "tool_allowlist": list(registry.names),
             }
             succeeded = (
@@ -473,7 +523,9 @@ class BeastAutonomousExecutor:
                 ).model_dump(mode="json")
             return ResultEnvelope.model_validate(values)
 
-    async def _select_model(self, client: Any) -> tuple[str, bool | None]:
+    async def _select_model(
+        self, client: Any, task: TaskEnvelope
+    ) -> tuple[str, bool | None]:
         try:
             available = await client.list_models()
         except Exception as exc:
@@ -483,15 +535,35 @@ class BeastAutonomousExecutor:
                 cause=exc,
             ) from exc
         by_name = {item.name: item for item in available}
-        for candidate in self.model_candidates:
-            if candidate.strip().lower().endswith(":cloud"):
-                continue
+        if self.model_policy is not None:
+            role = self.model_policy.for_role(task.model_role or task.role)
+            candidates = (role.model, *role.fallbacks)
+            allow_cloud = role.allow_cloud
+        else:
+            candidates = self.model_candidates
+            allow_cloud = self.allow_cloud
+        for candidate in candidates:
             model = by_name.get(candidate)
-            if model is not None and not model.is_cloud and model.supports_tools is not False:
+            if (
+                model is not None
+                and (allow_cloud or not model.is_cloud)
+                and model.supports_tools is not False
+            ):
                 return candidate, model.supports_tools
         raise ModelUnavailableError(
-            "No configured local model with tool support is available.",
-            context={"candidates": list(self.model_candidates)},
+            "No configured model with tool support is available.",
+            context={"role": task.model_role or task.role, "candidates": list(candidates)},
+        )
+
+    def _lease(
+        self, task: TaskEnvelope, workflow: WorkflowDefinition
+    ) -> WorkspaceLease:
+        if self.workspace_manager is not None:
+            return self.workspace_manager.prepare(task, workflow)
+        return WorkspaceLease(
+            task_id=task.task_id,
+            path=self.workspace_root,
+            isolated=False,
         )
 
     def _agent_context(self, task: TaskEnvelope) -> tuple[str, str, tuple[str, ...]]:
@@ -685,7 +757,7 @@ class BeastAutonomousExecutor:
 
     def _load(self) -> dict[str, Any]:
         if self._modules is None:
-            self._modules = load_beast_modules(self.beast_source)
+            self._modules = load_beast_modules()
         return self._modules
 
 
@@ -774,6 +846,22 @@ def _project_test_contract(workspace: Path) -> str:
         "a small number of cohesive implementation tasks, update the complete "
         "requested API, and inspect the edited module for duplicate definitions "
         "before finishing."
+    )
+
+
+def _handoff_context(handoffs: Sequence[HandoffEnvelope]) -> str:
+    if not handoffs:
+        return ""
+    records = [
+        {
+            "from_role": item.from_role,
+            "summary": item.summary,
+            "context": item.context,
+        }
+        for item in handoffs
+    ]
+    return "Factory dependency handoffs:\n" + json.dumps(
+        records, ensure_ascii=True, sort_keys=True
     )
 
 

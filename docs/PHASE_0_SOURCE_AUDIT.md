@@ -1,5 +1,9 @@
 # Phase 0 — Source Audit
 
+> Historical report from 2026-11-28. Its sibling-checkout layout was replaced
+> by the internal BEAST package; see the current
+> [unified integration plan](UNIFIED_INTEGRATION_PLAN.md).
+
 **Date:** 2026-11-28
 **Workspace:** `C:\Users\Varun\Desktop\Agentic-Software-Factory`
 **Status:** Phase 0 discovery complete. No implementation code written. No ECC or BEAST source modified.

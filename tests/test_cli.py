@@ -85,6 +85,42 @@ def test_beast_inspect_reports_tools(capsys: pytest.CaptureFixture[str]) -> None
     assert {tool["name"] for tool in payload["tools"]} >= {"read_file", "write_file"}
 
 
+def test_beast_launch_uses_the_integrated_cli(
+    factory_project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: dict[str, object] = {}
+
+    def run(**options: object) -> int:
+        calls.update(options)
+        return 0
+
+    monkeypatch.setattr("beast.main.run", run)
+
+    assert main(
+        [
+            "--project-root",
+            str(factory_project),
+            "beast",
+            "launch",
+            "--workspace",
+            str(tmp_path),
+            "--model",
+            "qwen3:8b",
+            "--auto",
+            "Add a health endpoint.",
+        ]
+    ) == 0
+    assert calls == {
+        "workspace_path": tmp_path,
+        "model_name": "qwen3:8b",
+        "base_url": None,
+        "list_models": False,
+        "project_summary": False,
+        "auto": "Add a health endpoint.",
+        "debug": False,
+    }
+
+
 def test_config_validate_prints_resolved_config(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["config", "validate", "--json"]) == 0
     payload = _json_output(capsys.readouterr().out)

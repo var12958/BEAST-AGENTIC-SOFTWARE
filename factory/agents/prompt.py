@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Annotated, Any, Iterable, Mapping, Sequence
 
-from pydantic import Field, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
 from factory.ecc.agents import LoadedSkill
 from factory.errors import SchemaValidationError
@@ -39,9 +39,9 @@ class FileAction(StrictModel):
 
     op: str = Field(pattern=r"^(write|edit)$")
     path: RelativePath
-    content: str | None = None
-    old_text: str | None = None
-    new_text: str | None = None
+    content: Annotated[str, StringConstraints(strip_whitespace=False)] | None = None
+    old_text: Annotated[str, StringConstraints(strip_whitespace=False)] | None = None
+    new_text: Annotated[str, StringConstraints(strip_whitespace=False)] | None = None
 
     @model_validator(mode="after")
     def _validate_action(self) -> "FileAction":

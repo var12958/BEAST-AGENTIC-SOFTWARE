@@ -11,13 +11,10 @@ from __future__ import annotations
 import dataclasses
 import importlib
 import inspect
-import subprocess
-import sys
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Iterator
+from typing import Any
 
 from factory.errors import BeastIntegrationError, ContractViolationError
 
@@ -74,7 +71,7 @@ class BeastContracts:
         if self.ok:
             return
         raise ContractViolationError(
-            "The BEAST source does not satisfy the factory's integration contract.",
+            "The integrated BEAST package does not satisfy the factory's contract.",
             context={
                 "source": str(self.source),
                 "version": self.version,
@@ -93,57 +90,56 @@ class BeastContracts:
         }
 
 
-def verify_contracts(source: Path | str) -> BeastContracts:
-    """Import BEAST read-only and verify the composition contract."""
-    selected = Path(source).resolve()
-    if not (selected / "beast" / "__init__.py").is_file():
-        raise BeastIntegrationError(
-            "BEAST source does not contain the beast package.",
-            context={"source": str(selected)},
-        )
-
+def verify_contracts() -> BeastContracts:
+    """Verify the BEAST package installed alongside the Factory."""
     checks: list[ContractCheck] = []
-    with _import_path(selected):
-        modules = _load_modules()
-        beast = modules["beast"]
+    modules = _load_modules()
+    beast = modules["beast"]
+    package_dir = Path(beast.__file__).resolve().parent
+    checks.append(
+        ContractCheck(
+            "package_path",
+            _is_within(Path(beast.__file__).resolve(), package_dir),
+            f"integrated beast package under {package_dir}",
+            str(getattr(beast, "__file__", "<unknown>")),
+        )
+    )
+    for name, module in modules.items():
+        module_path = Path(getattr(module, "__file__", "")).resolve()
         checks.append(
             ContractCheck(
-                "package_path",
-                _is_within(Path(beast.__file__).resolve(), selected),
-                f"beast imported from {selected}",
-                str(getattr(beast, "__file__", "<unknown>")),
+                f"{name}.package_path",
+                _is_within(module_path, package_dir),
+                f"module under {package_dir}",
+                str(module_path),
             )
         )
-        version = str(getattr(beast, "__version__", "<missing>"))
+    version = str(getattr(beast, "__version__", "<missing>"))
 
-        checks.extend(_signature_checks(modules))
-        checks.extend(_field_checks(modules))
+    checks.extend(_signature_checks(modules))
+    checks.extend(_field_checks(modules))
 
-    commit, branch = _git_metadata(selected)
     return BeastContracts(
-        source=selected,
+        source=package_dir,
         version=version,
-        commit=commit,
-        branch=branch,
+        commit=None,
+        branch=None,
         checks=tuple(checks),
     )
 
 
-def load_beast_modules(source: Path | str) -> dict[str, ModuleType]:
-    """Import the verified BEAST modules without writing bytecode."""
-    selected = Path(source).resolve()
-    with _import_path(selected):
-        modules = _load_modules()
-        beast = modules["beast"]
-        if not _is_within(Path(beast.__file__).resolve(), selected):
+def load_beast_modules() -> dict[str, ModuleType]:
+    """Return the integrated BEAST modules after checking their import origin."""
+    modules = _load_modules()
+    package_dir = Path(modules["beast"].__file__).resolve().parent
+    for name, module in modules.items():
+        module_path = Path(getattr(module, "__file__", "")).resolve()
+        if not _is_within(module_path, package_dir):
             raise ContractViolationError(
-                "The imported beast package does not come from the configured source.",
-                context={
-                    "source": str(selected),
-                    "imported_from": str(getattr(beast, "__file__", "<unknown>")),
-                },
+                "A BEAST module was imported from outside the integrated package.",
+                context={"module": name, "package": str(package_dir), "path": str(module_path)},
             )
-        return modules
+    return modules
 
 
 def _load_modules() -> dict[str, ModuleType]:
@@ -354,41 +350,3 @@ def _is_within(path: Path, root: Path) -> bool:
         return True
     except ValueError:
         return False
-
-
-def _git_metadata(source: Path) -> tuple[str | None, str | None]:
-    commit = _git(source, "rev-parse", "HEAD")
-    branch = _git(source, "rev-parse", "--abbrev-ref", "HEAD")
-    return commit, branch
-
-
-def _git(source: Path, *arguments: str) -> str | None:
-    try:
-        completed = subprocess.run(
-            ["git", "-C", str(source), *arguments],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=15,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if completed.returncode != 0:
-        return None
-    return completed.stdout.strip() or None
-
-
-@contextmanager
-def _import_path(source: Path) -> Iterator[None]:
-    """Temporarily make ``source`` importable without writing bytecode."""
-    previous_flag = sys.dont_write_bytecode
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(source))
-    try:
-        yield
-    finally:
-        try:
-            sys.path.remove(str(source))
-        except ValueError:
-            pass
-        sys.dont_write_bytecode = previous_flag

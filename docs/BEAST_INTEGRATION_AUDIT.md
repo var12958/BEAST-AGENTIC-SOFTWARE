@@ -1,5 +1,10 @@
 # BEAST Integration Audit
 
+> Historical audit of the external-source adapter. That architecture is
+> superseded by the integrated package described in
+> [UNIFIED_INTEGRATION_PLAN.md](UNIFIED_INTEGRATION_PLAN.md); no separate BEAST
+> checkout is needed to install or run the product.
+
 **Date:** 2026-11-28
 **BEAST snapshot audited:** `C:\Users\Varun\Desktop\BEAST` at `f4bc059`
 **Status:** Source audit complete. No BEAST code modified. No adapter implemented.

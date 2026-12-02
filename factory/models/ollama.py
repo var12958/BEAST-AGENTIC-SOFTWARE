@@ -31,7 +31,12 @@ class OllamaModelClient:
         allow_cloud: bool = False,
         json_mode: bool = False,
     ) -> None:
-        selected = (base_url or os.environ.get("OLLAMA_HOST") or DEFAULT_BASE_URL).strip()
+        selected = (
+            base_url
+            or os.environ.get("OLLAMA_HOST")
+            or os.environ.get("BEAST_OLLAMA_URL")
+            or DEFAULT_BASE_URL
+        ).strip()
         if not selected:
             selected = DEFAULT_BASE_URL
         if "://" not in selected:

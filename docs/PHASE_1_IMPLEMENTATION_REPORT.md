@@ -1,5 +1,8 @@
 # Phase 1 — Implementation Report
 
+> Historical report from 2026-11-28. Its external BEAST source setting is no
+> longer active; see the current [integration plan](UNIFIED_INTEGRATION_PLAN.md).
+
 **Status:** PASS (with documented caveats)
 **Date:** 2026-11-28
 **Scope:** Foundation — project structure, configuration, logging, errors, ECC vendoring/registry, read-only BEAST adapter, versioned schemas, tests.

@@ -67,7 +67,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="asf",
-        description="Orchestrated, auditable software factory on ECC knowledge and BEAST.",
+        description="Autonomous multi-agent software development with an integrated BEAST engine.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument(
@@ -97,10 +97,18 @@ def _build_parser() -> argparse.ArgumentParser:
     ecc_show.add_argument("component_id")
     ecc_show.add_argument("--json", action="store_true")
 
-    beast = subparsers.add_parser("beast", help="Inspect the BEAST execution substrate.")
+    beast = subparsers.add_parser("beast", help="Use the integrated BEAST coding engine.")
     beast_sub = beast.add_subparsers(dest="beast_command", required=True)
     beast_inspect = beast_sub.add_parser("inspect", help="Verify contracts and tool health.")
     beast_inspect.add_argument("--json", action="store_true")
+    beast_launch = beast_sub.add_parser("launch", help="Launch BEAST in a project workspace.")
+    beast_launch.add_argument("--model")
+    beast_launch.add_argument("--workspace", type=Path)
+    beast_launch.add_argument("--ollama-url")
+    beast_launch.add_argument("--list-models", action="store_true")
+    beast_launch.add_argument("--project-summary", action="store_true")
+    beast_launch.add_argument("--auto", help="Run a bounded autonomous coding request.")
+    beast_launch.add_argument("--debug", action="store_true")
 
     config_parser = subparsers.add_parser("config", help="Validate configuration.")
     config_sub = config_parser.add_subparsers(dest="config_command", required=True)
@@ -149,7 +157,7 @@ def _build_parser() -> argparse.ArgumentParser:
     wf_show.add_argument("--json", action="store_true")
 
     wf_run = workflow_sub.add_parser(
-        "run", help="Run a workflow with the dry-run or BEAST-backed executor."
+        "run", help="Run a workflow with the dry-run or BEAST autonomous executor."
     )
     wf_run.add_argument("workflow_id")
     wf_run.add_argument("--max-steps", type=int, default=10_000)
@@ -157,7 +165,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--executor",
         choices=("dry-run", "beast"),
         default="dry-run",
-        help="dry-run changes nothing; beast calls local models and writes files.",
+        help="dry-run changes nothing; beast runs the bounded BEAST engine.",
     )
     wf_run.add_argument(
         "--target",
@@ -291,7 +299,7 @@ def _cmd_doctor(args: argparse.Namespace, config: FactoryConfig) -> int:
         }
     )
 
-    adapter = BeastAdapter.inspect(config.beast_source)
+    adapter = BeastAdapter.inspect()
     health = adapter.health()
     checks.append(
         {
@@ -375,7 +383,20 @@ def _cmd_ecc(args: argparse.Namespace, config: FactoryConfig) -> int:
 
 
 def _cmd_beast(args: argparse.Namespace, config: FactoryConfig) -> int:
-    adapter = BeastAdapter.inspect(config.beast_source)
+    if args.beast_command == "launch":
+        from beast.main import run as beast_run
+
+        return beast_run(
+            workspace_path=args.workspace,
+            model_name=args.model,
+            base_url=args.ollama_url,
+            list_models=args.list_models,
+            project_summary=args.project_summary,
+            auto=args.auto,
+            debug=args.debug,
+        )
+
+    adapter = BeastAdapter.inspect()
     health = adapter.health()
     payload = {
         "ok": health.ok,
@@ -542,13 +563,14 @@ def _cmd_agents(args: argparse.Namespace, config: FactoryConfig) -> int:
 
 
 def _beast_orchestrator(store, config: FactoryConfig, target: str):
-    """Build an orchestrator whose executor calls local models and BEAST tools."""
+    """Build an orchestrator backed by BEAST's bounded autonomous runner."""
     from factory.agents.handoff import read_handoffs
-    from factory.agents.runtime import AgentRuntime
     from factory.domain.orchestrator import Orchestrator
     from factory.ecc.agents import AgentCatalog
-    from factory.integrations.beast.executor import BeastExecutor
-    from factory.models import ModelRouter, OllamaModelClient
+    from factory.integrations.beast.autonomous import (
+        BeastAutonomousExecutor,
+        PersistedApprovalGate,
+    )
     from factory.workspace.manager import WorkspaceManager
 
     target_path = Path(target).expanduser().resolve()
@@ -559,13 +581,13 @@ def _beast_orchestrator(store, config: FactoryConfig, target: str):
         )
     registry = EccRegistry.discover(config.ecc_snapshot_dir)
     catalog = AgentCatalog.from_registry(registry)
-    router = ModelRouter(config.model_policy, OllamaModelClient())
-    runtime = AgentRuntime(router, catalog)
     manager = WorkspaceManager(config.workspaces_dir, target_root=target_path)
-    executor = BeastExecutor(
-        runtime,
-        target_path,
-        beast_source=config.beast_source,
+    executor = BeastAutonomousExecutor(
+        store,
+        workspace_root=target_path,
+        model_policy=config.model_policy,
+        approval_gate=PersistedApprovalGate(store).approve,
+        catalog=catalog,
         workspace_manager=manager,
         handoff_provider=lambda task: read_handoffs(store, task),
     )
